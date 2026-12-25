@@ -1,0 +1,99 @@
+name: trading-signal-app
+
+x-api-env: &api-env
+  APP_ENV: ${APP_ENV:-development}
+  SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env (see .env.example)}
+  SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-10}
+  LOGIN_WINDOW_SECONDS: ${LOGIN_WINDOW_SECONDS:-300}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-signals}:${POSTGRES_PASSWORD:-signals}@postgres:5432/${POSTGRES_DB:-signals}
+  REDIS_URL: redis://redis:6379/0
+  DERIV_APP_ID: ${DERIV_APP_ID:-1089}
+  DERIV_API_URL: ${DERIV_API_URL:-wss://ws.derivws.com/websockets/v3}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-signals}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-signals}
+      POSTGRES_DB: ${POSTGRES_DB:-signals}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-signals} -d ${POSTGRES_DB:-signals}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    environment: *api-env
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"   # remove in production; the reverse proxy should reach api:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    environment: *api-env
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "-l", "info"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    environment: *api-env
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "beat", "-l", "info"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      PORT: 3000
+    ports:
+      - "3000:3000"   # remove in production; route through the reverse proxy
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:

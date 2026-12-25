@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  /* Drafting-paper palette: light chart sheet + deep petrol rail, one cobalt accent. */
+  --color-paper: #edf0ec;
+  --color-panel: #fbfcf9;
+  --color-ink: #16211f;
+  --color-ink-soft: #51605c;
+  --color-rule: #c7d0ca;
+  --color-rail: #12262a;
+  --color-rail-soft: #9db3ae;
+  --color-cobalt: #1f4fd8;
+  --color-ok: #0f7a5a;
+  --color-warn: #b3540f;
+  --color-hold: #6b4fbb;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Chart-paper field behind the dashboard workspace. */
+.chart-field {
+  background-color: var(--color-paper);
+  background-image:
+    linear-gradient(to right, rgb(22 33 31 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(22 33 31 / 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Keyboard focus is always visible on the paper surface and the dark rail. */
+:focus-visible {
+  outline: 2px solid var(--color-cobalt);
+  outline-offset: 2px;
+}
+
+.rail :focus-visible {
+  outline-color: #e8d9a8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

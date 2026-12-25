@@ -1,0 +1,24 @@
+# Next.js dashboard image (standalone output). Build context: repository root.
+FROM node:22-alpine AS deps
+WORKDIR /web
+COPY apps/web/package.json ./
+RUN npm install --no-audit --no-fund
+
+FROM node:22-alpine AS builder
+WORKDIR /web
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /web/node_modules ./node_modules
+COPY apps/web ./
+RUN npm run build
+
+FROM node:22-alpine AS runner
+WORKDIR /web
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+COPY --from=builder /web/.next/standalone ./
+COPY --from=builder /web/.next/static ./.next/static
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]
